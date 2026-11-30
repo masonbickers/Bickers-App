@@ -1,4 +1,5 @@
 import { assertTransactionBusinessPolicy } from './jobOnlyBusiness.js';
+import { classifyIdentitySession, hasActiveClerkLease } from './historyPolicy/identitySession.js';
 import { planWorkshopMaintenanceCompletion, planServiceCompletionSchedule, isCoreServiceType } from "./maintenanceRuntime.mjs";
 import { createHash } from 'node:crypto';
 
@@ -63,8 +64,21 @@ export async function submitWorkshopRecord({ db, uid, token, body, now = new Dat
   return db.runTransaction(async tx => {
     const user = (await tx.get(db.collection('users').doc(uid))).data() || {};
     const companyId = text(user.companyId);
-    const cutoff = Math.max(Number(user.sessionValidAfter) || 0, Date.parse(user.sessionsRevokedAt || '') / 1000 || 0, Number(user.appPasswordSessionAfter) || 0);
-    if (token?.uid !== uid || token.firebase?.sign_in_provider !== 'password' || Number(token.auth_time || 0) <= cutoff || user.uid && user.uid !== uid || user.passwordResetRequired === true || user.firebasePasswordResetAfter) throw fail('Sign in again and complete any required password recovery.', 401);
+    const clerk = token?.firebase?.sign_in_provider === 'custom' && token.authMethod === 'clerk';
+    const reauthenticationRequired = () => fail('Sign in again and complete any required password recovery.', 401);
+    if (token?.uid !== uid) throw reauthenticationRequired();
+    if (clerk) {
+      // Recheck the current lease in the same transaction that writes the signed form.
+      if (classifyIdentitySession(token, user) !== 'clerk' || !hasActiveClerkLease(token, user)) {
+        throw reauthenticationRequired();
+      }
+    } else {
+      const cutoff = Math.max(Number(user.sessionValidAfter) || 0, Date.parse(user.sessionsRevokedAt || '') / 1000 || 0, Number(user.appPasswordSessionAfter) || 0);
+      if (token.firebase?.sign_in_provider !== 'password' || Number(token.auth_time || 0) <= cutoff ||
+          user.uid && user.uid !== uid || user.passwordResetRequired === true || user.firebasePasswordResetAfter) {
+        throw reauthenticationRequired();
+      }
+    }
     if (!companyId || user.isEnabled !== true || user.disabled === true || user.active === false || user.appDisabled === true || user.archived === true || user.isArchived === true || user.featureFlags?.service === false || user.appPasswordSetupRequired === true || !(user.appAccess?.service === true || admins.has(text(user.role).toLowerCase()))) throw fail('Service workspace access is required.', 403);
     await assertTransactionBusinessPolicy({ tx, db, user, uid, token });
     if (record.companyId && record.companyId !== companyId) throw fail('Record belongs to another company.', 403);
