@@ -1,4 +1,4 @@
-import { classifyIdentitySession } from './historyPolicy/identitySession.js';
+import { classifyIdentitySession, hasActiveClerkLease } from './historyPolicy/identitySession.js';
 import { ownHrEmployee, assertOwnHrAccountLink, collectHrCandidates, selectHrHistory } from './historyPolicy/hrHistory.js';
 import { getHolidayBalanceVerification } from './historyPolicy/holidayBalanceVerification.js';
 
@@ -11,12 +11,7 @@ function historyActor(token, user, now) {
   const kind = classifyIdentitySession(token, user);
   if (kind === 'denied' || !identifier(user.companyId) || !identifier(user.employeeId)) throw denied();
   if (kind === 'clerk') {
-    const lease = user.clerkSessionLeases?.[token.clerkSessionId];
-    if (token.clerkLeaseVersion !== 1 || user.clerkLeaseRequired !== true || !lease
-      || lease.status !== 'active' || lease.uid !== token.uid || lease.companyId !== user.companyId
-      || lease.clerkUserId !== token.clerkUserId || lease.clerkSessionId !== token.clerkSessionId
-      || !Number.isFinite(lease.sessionCreatedAt) || lease.sessionCreatedAt <= (user.sessionValidAfter ?? 0)
-      || !Number.isFinite(lease.validUntilMs) || lease.validUntilMs <= now) throw denied();
+    if (!hasActiveClerkLease(token, user, now)) throw denied();
   } else if (user.mobileAccessStatus !== 'active') throw denied();
   const rawRole=String(user.role || '').toLowerCase();
   const role=rawRole==='platformadmin'?'platformAdmin':rawRole==='admin'?'admin':'user';

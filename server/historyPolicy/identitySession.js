@@ -27,6 +27,15 @@ export function classifyIdentitySession(token, profile = {}) {
     || !seconds(appCutoff) || token.auth_time <= appCutoff) return 'denied';
   return 'firebase-password';
 }
+// Call only after classifying a verified token as a Clerk session.
+export function hasActiveClerkLease(token, profile, nowMs = Date.now()) {
+  const lease = profile.clerkSessionLeases?.[token.clerkSessionId];
+  return token.clerkLeaseVersion === 1 && profile.clerkLeaseRequired === true
+    && lease?.status === 'active' && lease.uid === token.uid && lease.companyId === profile.companyId
+    && lease.clerkUserId === token.clerkUserId && lease.clerkSessionId === token.clerkSessionId
+    && Number.isFinite(lease.sessionCreatedAt) && lease.sessionCreatedAt > (profile.sessionValidAfter ?? 0)
+    && Number.isFinite(lease.validUntilMs) && lease.validUntilMs > nowMs;
+}
 export function identityAuthMetadata(token, previous = {}) {
   return token?.firebase?.sign_in_provider === 'password'
     ? { passwordEnabled: true, lastAuthMethod: 'firebase-password' }
