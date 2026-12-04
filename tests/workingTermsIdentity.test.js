@@ -46,7 +46,7 @@ function fixture() {
 function clerkFixture({ status = 200, body, failure } = {}) {
   const f = fixture();
   Object.assign(f.decoded, { auth_time: 100, firebase: { sign_in_provider: 'custom' },
-    authMethod: 'clerk', verifiedClerkEmail: true, identityLinkVersion: 2,
+    authMethod: 'clerk', verifiedClerkEmail: true, companyEmail: f.employee.email, identityLinkVersion: 2,
     clerkUserId: 'clerk-user', clerkSessionId: 'clerk-session',
     identityCompanyId: 'company-1', identityEmployeeId: 'employee-1' });
   f.records.get('users/new').uid = 'new';
@@ -235,4 +235,26 @@ test("an invalid current-account signature is not silently replaced with histori
   const f = fixture();
   f.records.set("workingTermsAcceptances/new/versions/1.1", { ...acceptance("new"), employeeId: "other" });
   await assert.rejects(f.resolve(), { status: 409 });
+});
+
+
+test('a Clerk-only identity can reach the unsigned Working Terms flow', async () => {
+  const f = clerkFixture();
+  delete f.decoded.email;
+  f.records.delete('workingTermsAcceptances/old/versions/1.1');
+  const before = JSON.stringify([...f.records]);
+  assert.equal(await f.resolve(), null);
+  assert.equal(JSON.stringify([...f.records]), before);
+});
+
+test('missing or conflicting email claims cannot authorise a terms lookup', async () => {
+  for (const changes of [{companyEmail: undefined}, {companyEmail: 'other@example.com'}, {email: 'other@example.com'}]) {
+    const f = clerkFixture();
+    Object.assign(f.decoded, changes);
+    await assert.rejects(f.resolve(), {status: 403});
+  }
+  const f = fixture();
+  f.decoded.companyEmail = f.decoded.email;
+  delete f.decoded.email;
+  await assert.rejects(f.resolve(), {status: 403});
 });

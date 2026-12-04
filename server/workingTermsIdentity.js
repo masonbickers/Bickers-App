@@ -76,10 +76,13 @@ export function createWorkingTermsResolver({
       employee.mobileAccess?.status !== "active") {
       throw fail(403, "Mobile app access is not active.");
     }
-    if (!clean(employee.companyId) || user.companyId !== employee.companyId ||
-      user.employeeId !== employee.id || !email(decoded.email) ||
-      email(employee.mobileAccess?.approvedEmail) !== email(decoded.email) ||
-      !employeeEmailMatches(employee, email(decoded.email))) {
+    const firebaseEmail = email(decoded.email);
+    const approvedEmail = provider === "custom" ? email(decoded.companyEmail) : firebaseEmail;
+    if (!approvedEmail || (firebaseEmail && firebaseEmail !== approvedEmail) ||
+      !clean(employee.companyId) || user.companyId !== employee.companyId ||
+      user.employeeId !== employee.id ||
+      email(employee.mobileAccess?.approvedEmail) !== approvedEmail ||
+      !employeeEmailMatches(employee, approvedEmail)) {
       throw fail(403, "The approved employee identity could not be verified.");
     }
 
