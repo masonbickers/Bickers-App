@@ -70,7 +70,8 @@ export function createWorkingTermsResolver({
     const account = await db.collection("users").doc(decoded.uid).get();
     const user = account.exists ? account.data() : null;
     if (provider === "custom") await verifyCurrentClerkAccess(idToken, decoded, user, fetchImpl);
-    const employee = await findEmployeeForApprovedUid(decoded.uid);
+    if (!clean(user?.companyId)) throw fail(403, "The approved employee identity could not be verified.");
+    const employee = await findEmployeeForApprovedUid(decoded.uid, user.companyId);
     if (blocked(user) || user.mobileAccessStatus !== "active" ||
       !employee || blocked(employee) || employeeIsBlocked(employee) ||
       employee.mobileAccess?.status !== "active") {

@@ -258,3 +258,13 @@ test('missing or conflicting email claims cannot authorise a terms lookup', asyn
   delete f.decoded.email;
   await assert.rejects(f.resolve(), {status: 403});
 });
+
+
+test('Working Terms resolves the approved UID inside its canonical company', async () => {
+  const f = clerkFixture();
+  f.deps.findEmployeeForApprovedUid = async (uid, companyId) =>
+    uid === f.decoded.uid && companyId === f.employee.companyId ? f.employee : null;
+  assert.equal((await f.resolve()).employeeId, f.employee.id);
+  f.records.get('users/new').companyId = 'different-company';
+  await assert.rejects(f.resolve(), {status: 403});
+});

@@ -873,7 +873,7 @@ app.post("/auth/employee-setup-lookup", async (req, res) => {
   }
 });
 
-async function findEmployeeForApprovedUid(uid) {
+async function findEmployeeForApprovedUid(uid, companyId = DEFAULT_COMPANY_ID) {
   const cleanUid = String(uid || "").trim();
   if (!cleanUid) return null;
 
@@ -881,12 +881,12 @@ async function findEmployeeForApprovedUid(uid) {
   for (const field of ["authUid", "uid", "auth.uid"]) {
     const snap = await db
       .collection("employees")
-      .where("companyId", "==", DEFAULT_COMPANY_ID)
+      .where("companyId", "==", companyId)
       .where(field, "==", cleanUid)
       .limit(2)
       .get();
     for (const employeeDoc of snap.docs) {
-      matches.set(employeeDoc.id, { id: employeeDoc.id, ...employeeDoc.data() });
+      matches.set(employeeDoc.id, { ...employeeDoc.data(), id: employeeDoc.id });
     }
   }
 
